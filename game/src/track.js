@@ -1,18 +1,24 @@
-// Kestrel Ring: one closed circuit, sampled from a Catmull-Rom spline through control
-// points. The loop is a rounded bowl with an S-curve across the top straight and a hairpin
-// dip on the left — a shape you can recognise at a glance. Everything about the track
-// (points, tangents, curvature, length) is derived from the samples, so the car, the rivals,
-// the lap logic and the minimap all agree on where the road is.
+// Kestrel Ring: one closed circuit in a 2400x1500 world, sampled from a Catmull-Rom
+// spline through control points. The loop runs along the bottom straight, climbs an
+// S on the right, esses across the top, dives through an infield hairpin in the
+// middle, and comes home down a second hairpin on the left — a shape you can
+// recognise at a glance, and long enough (about 6,130 px) that a lap takes real
+// time. Everything about the track (points, tangents, curvature, length) is derived
+// from the samples, so the car, the rivals, the lap logic and the minimap all agree
+// on where the road is.
 import { FIELD } from './config.js';
 
 /** Control points of the centreline, clockwise from the start straight. */
 export const CONTROL_POINTS = [
-  [320, 640], [640, 700], [960, 670], [1120, 520], [1100, 320],
-  [940, 200], [760, 150], [560, 210], [700, 300], [520, 330],
-  [340, 300], [230, 420], [260, 540],
+  [503, 1310], [817, 1358], [1224, 1336], [1603, 1366], [1899, 1266],
+  [2112, 1077], [2034, 866], [2208, 652], [2068, 426],
+  [1844, 311], [1683, 415], [1520, 304],
+  [1383, 552], [1424, 774], [1254, 885], [1091, 748], [1106, 515],
+  [876, 370], [636, 415], [432, 515], [299, 729], [438, 866],
+  [308, 1062], [401, 1236],
 ];
 
-export const ROAD_HALF = 48;
+export const ROAD_HALF = 52;
 export const SAMPLES_PER_SEGMENT = 48;
 
 /** One Catmull-Rom point between p1 and p2, with p0 and p3 as neighbours. */
@@ -61,6 +67,15 @@ export function buildTrack() {
     while (turn > Math.PI) turn -= 2 * Math.PI;
     while (turn < -Math.PI) turn += 2 * Math.PI;
     samples[i].curvature = turn;
+  }
+  // Smooth the curvature over +-8 samples (~46 px of road): the raw per-sample turn
+  // oscillates along the spline, but braking decisions — the rivals', the autopilot's,
+  // the scenery placement — need the bend the road is really making, sustained.
+  const rawCurvature = samples.map((s) => s.curvature);
+  for (let i = 0; i < count; i += 1) {
+    let sum = 0;
+    for (let j = -8; j <= 8; j += 1) sum += rawCurvature[(i + j + count) % count];
+    samples[i].curvature = sum / 17;
   }
   return { samples, length, count };
 }
@@ -121,8 +136,8 @@ export function startSample(track) {
   let bestScore = -Infinity;
   for (let i = 0; i < track.count; i += 1) {
     const s = track.samples[i];
-    // The bottom straight runs left-to-right near y=690; pick its middle sample.
-    const score = s.y - Math.abs(s.x - 620) * 0.4 - Math.abs(Math.sin(s.angle)) * 400;
+    // The bottom straight runs left-to-right near y=1340; pick its middle sample.
+    const score = s.y - Math.abs(s.x - 1224) * 0.4 - Math.abs(Math.sin(s.angle)) * 400;
     if (score > bestScore) {
       bestScore = score;
       best = i;

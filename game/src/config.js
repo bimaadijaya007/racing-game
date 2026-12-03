@@ -1,6 +1,8 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x800 logical
-// area; the renderer scales it to the window, so no rule below depends on the screen size.
+// Every tuning number and colour in one place. The camera shows a fixed 1280x800
+// viewport of a larger 2400x1500 world; the renderer scales the viewport to the
+// window, so no rule below depends on the screen size.
 export const FIELD = { width: 1280, height: 800 };
+export const WORLD = { width: 2400, height: 1500 };
 
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
 export const STEP = 1 / 60;
@@ -12,15 +14,15 @@ export const RACE = { laps: 3, checkpoints: [0.33, 0.66] };
 export const PLAYER = {
   length: 36,
   width: 20,
-  maxSpeed: 380,
-  reverseMax: 160,
-  accel: 340,
+  maxSpeed: 218,
+  reverseMax: 140,
+  accel: 290,
   brake: 760,
   offTrackAccel: 150,
-  offTrackMax: 170,
-  steerRate: 2.9,
+  offTrackMax: 165,
+  steerRate: 3.0,
   grip: 7.5,
-  driftGrip: 3.2,
+  driftGrip: 3.1,
 };
 
 /** Rival cars: same shape as the player, each with its own colour, name and pace. */

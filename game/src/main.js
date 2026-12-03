@@ -4,11 +4,11 @@
 // race complete. ?seed=N fixes the rivals and the grass. ?shot=start|race|finish (with
 // &seed=N) stages that scene instead of running the loop, paints it twice and sets
 // window.__shotReady for a screenshot.
-import { BEST_KEY, STEP } from './config.js';
+import { BEST_KEY, PLAYER, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { buildTrack, startSample, sampleDistance } from './track.js';
 import { createPlayerCar, stepPlayerCar, checkFinishLine } from './car.js';
-import { createRivals, stepRivals, racePosition } from './rivals.js';
+import { createRivals, stepRivals, racePosition, buildStandings } from './rivals.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_RESTART, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createRenderer, SCREEN_COUNTDOWN, SCREEN_FINISH, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
@@ -98,6 +98,7 @@ function runGame() {
       startIndex,
       raceTime,
       position: position(),
+      standings: buildStandings(player, rivals),
       screen,
       countdown,
       flash,
@@ -131,7 +132,7 @@ function runGame() {
     stepPlayerCar(player, input.held, dt, track, true);
     stepRivals(rivals, dt, track, player.totalProgress, raceTime, 3);
     raceTime += dt;
-    audio.setEngine(Math.abs(player.speed) / 380, player.drifting);
+    audio.setEngine(Math.abs(player.speed) / PLAYER.maxSpeed, player.drifting);
     const result = checkFinishLine(player, prevDist, track);
     if (result === 'lap') {
       audio.lapBeep();

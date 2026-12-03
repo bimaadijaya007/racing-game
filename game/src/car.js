@@ -9,10 +9,14 @@ export function createPlayerCar(track, startIndex) {
   const start = track.samples[startIndex];
   const angle = start.angle;
   // The grid sits just behind the line, the player in the middle of the road.
-  const back = 46;
+  const back = 64;
+  const x = start.x - Math.cos(angle) * back;
+  const y = start.y - Math.sin(angle) * back;
+  const near = nearestSample(track, x, y, startIndex);
+  const startDist = sampleDistance(track, near.index);
   return {
-    x: start.x - Math.cos(angle) * back,
-    y: start.y - Math.sin(angle) * back,
+    x,
+    y,
     angle,
     speed: 0,
     lateralSpeed: 0,
@@ -27,8 +31,12 @@ export function createPlayerCar(track, startIndex) {
     finished: false,
     finishTime: null,
     checkpoints: [false, false],
-    totalProgress: 0,
+    totalProgress: startDist,
+    prevDist: startDist,
+    progressBase: 0,
     skids: [],
+    puffs: [],
+    puffClock: 0,
   };
 }
 
@@ -68,10 +76,12 @@ export function stepPlayerCar(car, drive, dt, track, elapsed) {
   const direction = car.speed >= 0 ? 1 : -1;
   car.angle += steer * PLAYER.steerRate * steerAuthority * direction * dt;
 
-  // Handbrake (Space): scrubs speed and kicks the tail out for a sharp drift.
-  if (drive.brake && Math.abs(car.speed) > 150) {
-    car.speed -= Math.sign(car.speed) * 520 * dt;
-    if (steer !== 0) car.lateralSpeed += steer * 220 * dt;
+  // Handbrake (Space): scrubs some speed and kicks the tail out for a sharp drift.
+  // The kick works at any real speed; the scrub is gentler than the foot brake, so
+  // the slide has time to build before the speed is gone.
+  if (drive.brake && Math.abs(car.speed) > 60) {
+    car.speed -= Math.sign(car.speed) * 380 * dt;
+    if (steer !== 0) car.lateralSpeed += steer * 240 * dt;
   }
 
   // Velocity splits into forward motion and a sideways slide; grip pulls the slide back.
@@ -81,30 +91,59 @@ export function stepPlayerCar(car, drive, dt, track, elapsed) {
   const fwdSpeed = car.speed;
   const latDirX = -forwardY;
   const latDirY = forwardX;
-  const hardTurn = steer !== 0 && Math.abs(car.speed) > 300;
+  const hardTurn = steer !== 0 && Math.abs(car.speed) > 185;
   const grip = hardTurn ? PLAYER.driftGrip : PLAYER.grip;
-  car.drifting = hardTurn && Math.abs(car.lateralSpeed) > 40;
+  car.drifting = hardTurn && Math.abs(car.lateralSpeed) > 30;
   car.lateralSpeed *= Math.exp(-grip * dt);
-  if (hardTurn) car.lateralSpeed += steer * 90 * dt * Math.abs(car.speed) / 300;
+  if (hardTurn) car.lateralSpeed += steer * 90 * dt * Math.abs(car.speed) / 280;
+  // A handbrake slide counts too: tail out under braking, even below drift speed.
+  const sliding = car.drifting
+    || (drive.brake && Math.abs(car.lateralSpeed) > 25 && Math.abs(car.speed) > 90);
 
   const vx = forwardX * fwdSpeed + latDirX * car.lateralSpeed;
   const vy = forwardY * fwdSpeed + latDirY * car.lateralSpeed;
   car.x += vx * dt;
   car.y += vy * dt;
 
-  if (car.drifting) {
+  if (sliding) {
     car.skids.push({ x: car.x, y: car.y, angle: car.angle, life: 1 });
     if (car.skids.length > 220) car.skids.shift();
+    // Smoke off the rear tyres while the tail is out: a puff every few steps, growing
+    // and thinning as it hangs in the air. Purely from the sim, so a staged screenshot
+    // scene shows the same cloud every run.
+    car.puffClock += dt;
+    if (car.puffClock > 0.03) {
+      car.puffClock = 0;
+      car.puffs.push({
+        x: car.x - forwardX * 13 + latDirX * car.lateralSpeed * 0.04,
+        y: car.y - forwardY * 13 + latDirY * car.lateralSpeed * 0.04,
+        r: 5,
+        life: 1,
+      });
+      if (car.puffs.length > 70) car.puffs.shift();
+    }
   }
   for (const skid of car.skids) skid.life -= dt * 0.12;
   car.skids = car.skids.filter((s) => s.life > 0);
+  for (const puff of car.puffs) {
+    puff.life -= dt * 1.15;
+    puff.r += 17 * dt;
+    puff.y -= 7 * dt;
+  }
+  car.puffs = car.puffs.filter((p) => p.life > 0);
 
-  // Lap and race timing, from distance along the loop.
+  // Lap and race timing, from distance along the loop. Progress is kept monotonic
+  // with a wrap-aware base: the raw distance jumps from the loop's end back to its
+  // start at the line, and the base absorbs that jump in either direction, so
+  // positions and gaps never glitch at the line — not even on the final crossing.
   const dist = sampleDistance(track, car.sample);
   const lapFraction = dist / track.length;
   if (lapFraction > RACE.checkpoints[0] && lapFraction < RACE.checkpoints[0] + 0.2) car.checkpoints[0] = true;
   if (lapFraction > RACE.checkpoints[1] && lapFraction < RACE.checkpoints[1] + 0.2) car.checkpoints[1] = true;
-  car.totalProgress = (car.lap - 1) * track.length + dist;
+  if (dist < car.prevDist - track.length * 0.5) car.progressBase += track.length;
+  else if (dist > car.prevDist + track.length * 0.5) car.progressBase -= track.length;
+  car.prevDist = dist;
+  car.totalProgress = car.progressBase + dist;
   if (elapsed) car.raceTime += dt;
 }
 
